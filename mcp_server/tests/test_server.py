@@ -170,6 +170,16 @@ async def test_new_tools_over_mcp(service):
         assert len(FakeERP.instances) == before
 
 
+async def test_skill_prompt(service):
+    async with Client(create_server(service, TOKEN)) as client:
+        prompts = await client.list_prompts()
+        assert [p.name for p in prompts] == ['maliaras-parent']
+        result = await client.get_prompt('maliaras-parent', {'request': 'βαθμοί Άννας'})
+        text = result.messages[0].content.text
+        assert 'get_report' in text and '📊 Βαθμοί' in text and 'βαθμοί Άννας' in text
+        assert FakeERP.instances == []
+
+
 async def test_markdown_is_opt_in_and_never_written(service, monkeypatch):
     import report_md
     import report_pdf

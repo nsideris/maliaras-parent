@@ -44,6 +44,10 @@ attachments and a school-wide announcement feed are not supported. The timetable
 and grade sheet are read-only queries the ERP sends as POST; `client.py` allows
 POST only for those and login. Teachers, classmates and rooms are never returned.
 
+The server also offers the MCP prompt `maliaras-parent` (optional `request`
+argument): the skill as a slash command, with the summary and every tool's
+formatting rules. Bifrost relays prompts to its clients.
+
 Every JSON tool result carries a `presentation` field with the formatting rules
 for that answer (`presentation.py`: sections, order, emojis, untrusted-content
 rules), because proxies such as Bifrost do not pass server instructions to the

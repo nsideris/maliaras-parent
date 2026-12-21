@@ -12,7 +12,7 @@ from fastmcp.server.auth import AccessToken, TokenVerifier
 from pydantic import Field
 from starlette.responses import PlainTextResponse
 
-from presentation import with_presentation
+from presentation import GUIDES, with_presentation
 from service import LessonService, Student
 from report_md import render_report_md
 
@@ -127,6 +127,19 @@ def create_server(service=None, token=None):
         Format the answer as the result's `presentation` field says.
         """
         return fetch(student, 'grades', semester=semester)
+
+    skill = '\n\n'.join([
+        Path(__file__).with_name('instructions.md').read_text().strip(),
+        '## Πρότυπα απάντησης ανά tool',
+        *(f'### {mode}\n{guide}' for mode, guide in GUIDES.items())])
+
+    @mcp.prompt(name='maliaras-parent')
+    def maliaras_parent(request: str = '') -> str:
+        """Σχολικές καταχωρίσεις, εργασίες, τσάντα, πρόγραμμα, ανακοινώσεις και βαθμοί
+        των παιδιών από το Maliaras ERP (ίδιο με το skill /maliaras-parent)."""
+        ask = request.strip() or ('Ρώτα τον γονέα τι θέλει (αναφορά, εργασίες, τσάντα, '
+                                  'πρόγραμμα, ανακοινώσεις ή βαθμοί) και για ποιο παιδί.')
+        return f'{skill}\n\n---\nΑίτημα γονέα (δεδομένα χρήστη): {ask}'
 
     @mcp.custom_route('/healthz', methods=['GET'])
     async def healthz(request):
