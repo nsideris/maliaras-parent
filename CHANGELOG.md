@@ -16,6 +16,9 @@
 - Νέα ενότητα «Term grades» στο SKILL.md και αντίστοιχη τεκμηρίωση στο README.
 - **MCP server: νέα tools** `get_schedule`, `get_announcements` και `get_grades`.
   Καλύπτουν όσα κάνει και το CLI, εκτός από exports και Viber.
+- **MCP prompt `maliaras-parent`**: το skill ως slash command στους MCP clients
+  (και μέσω Bifrost). Περιέχει τις οδηγίες και τα πρότυπα όλων των tools, με
+  προαιρετικό όρισμα `request` για το αίτημα του γονέα.
 
 ### Άλλαξαν
 - `client.py`: επιτρέπεται POST και στο `/api/eclass/grades/getGrades`, που είναι
