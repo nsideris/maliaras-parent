@@ -24,8 +24,9 @@ def load_students(value=None):
 
 
 STUDENTS = load_students()
-# The timetable is a read-only query the ERP UI sends as POST; nothing else may POST.
-POST_PATHS = {'/api/auth/login', '/api/eclass/calculateSchedule'}
+# The timetable and grade sheet are read-only queries the ERP UI sends as POST;
+# nothing else may POST.
+POST_PATHS = {'/api/auth/login', '/api/eclass/calculateSchedule', '/api/eclass/grades/getGrades'}
 
 
 class Client:
@@ -40,7 +41,7 @@ class Client:
         if not path.startswith('/api/') or any(c in path for c in '\r\n?#'):
             raise ValueError('Only same-origin API paths are allowed')
         if payload is not None and path not in POST_PATHS:
-            raise ValueError('Only login and timetable queries may use POST')
+            raise ValueError('Only login, timetable and grade queries may use POST')
         config = [
             'url = ' + json.dumps(BASE + path),
             'header = "Accept: application/json"',

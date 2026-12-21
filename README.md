@@ -117,6 +117,7 @@ Copy-Item -Recurse .agents\skills\maliaras-parent .claude\skills\maliaras-parent
 | Συγκεκριμένη μέρα | «Τι έκαναν την Παρασκευή;» |
 | Πρόγραμμα | «Τι μαθήματα έχει ο Νίκος την Πέμπτη;» |
 | Ανακοινώσεις | «Ανακοινώσεις της Άννας» |
+| Βαθμοί τριμήνου | «Βγήκαν οι βαθμοί της Άννας;» |
 | PDF / Markdown | «Βγάλε PDF την αναφορά» |
 
 Αν έχετε πάνω από ένα παιδί και δεν πείτε ποιο, ο βοηθός θα ρωτήσει.
@@ -143,7 +144,9 @@ Copy-Item -Recurse .agents\skills\maliaras-parent .claude\skills\maliaras-parent
   έγινε η εργασία, ούτε μεταφέρει παλαιότερες εκκρεμότητες.
 - Το πρόγραμμα είναι το **σταθερό εβδομαδιαίο**: δεν δείχνει αργίες, εκδρομές ή
   αντικαταστάσεις. Οι ώρες λήξης είναι εκτίμηση (έναρξη + 45′).
-- Δεν καλύπτονται ακόμα: συνημμένα, βαθμοί, γενικές ανακοινώσεις σχολείου,
+- Οι βαθμοί διαβάζονται μόνο για τα τρίμηνα που έχει ανοίξει το σχολείο και δεν
+  μπαίνουν στα PDF/Markdown/Viber.
+- Δεν καλύπτονται ακόμα: συνημμένα, γενικές ανακοινώσεις σχολείου,
   ημερολόγιο αργιών, προηγούμενες σχολικές χρονιές.
 - Το ERP δεν έχει δημόσιο API· αν το σχολείο το αλλάξει, κάτι μπορεί να σταματήσει
   να δουλεύει.
@@ -174,6 +177,7 @@ uv run --no-project lessons.py --student anna --all --date 2026-09-11      # ό�
 uv run --no-project lessons.py --student anna --list                       # λίστα μαθημάτων
 uv run --no-project schedule.py --student anna [--date ΗΗΗΗ-ΜΜ-ΗΗ] [--week]
 uv run --no-project announcements.py --student anna [--subject 'Γλώσσα'] [--limit 20]
+uv run --no-project grades.py --student anna [--semester 'Α τρίμηνο']           # βαθμοί τριμήνου
 uv run --no-project sync_exports.py                                        # αποθήκευση όλων των ημερών
 ```
 
@@ -187,6 +191,7 @@ uv run --no-project sync_exports.py                                        # α�
 | `lessons.py` | Μαθήματα, αναφορά ημέρας, εξαγωγές |
 | `schedule.py` | Εβδομαδιαίο πρόγραμμα |
 | `announcements.py` | Ανακοινώσεις από τις καρτέλες μαθημάτων |
+| `grades.py` | Βαθμοί (περιγραφική αξιολόγηση) των ανοιχτών τριμήνων |
 | `sync_exports.py` | Αυτόματη αποθήκευση PDF/Markdown χωρίς διπλότυπα |
 | `report_md.py`, `report_pdf.py`, `report_viber.py` | Μορφές εξόδου |
 | `.agents/skills/maliaras-parent/SKILL.md` | Οδηγίες για τον βοηθό (Claude Code / Pi) |
@@ -195,7 +200,7 @@ uv run --no-project sync_exports.py                                        # α�
 ### Ασφάλεια του client
 
 Επιτρέπονται μόνο αιτήματα στο `https://erp.maliaras.gr/api/…`. POST μόνο για
-σύνδεση και για το πρόγραμμα (που το ERP το ζητά ως POST). Δεν ακολουθούνται
+σύνδεση, για το πρόγραμμα και για τους βαθμούς (που το ERP τα ζητά ως POST). Δεν ακολουθούνται
 redirects, cookies και απαντήσεις μένουν μόνο στη μνήμη, και οι κωδικοί περνούν
 στο `curl` από stdin, όχι από τη γραμμή εντολών.
 
