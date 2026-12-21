@@ -12,6 +12,7 @@ from fastmcp.server.auth import AccessToken, TokenVerifier
 from pydantic import Field
 from starlette.responses import PlainTextResponse
 
+from presentation import with_presentation
 from service import LessonService, Student
 from report_md import render_report_md
 
@@ -40,26 +41,35 @@ def create_server(service=None, token=None):
     def fetch(student, mode, lesson_date=None, subject=None, **options):
         try:
             if options:
-                return service.fetch(student, mode, lesson_date, subject, options)
-            return service.fetch(student, mode, lesson_date, subject)
+                result = service.fetch(student, mode, lesson_date, subject, options)
+            else:
+                result = service.fetch(student, mode, lesson_date, subject)
         except Exception:
             # Do not forward upstream errors or log exception objects containing secrets/data.
             raise ToolError('School records could not be retrieved. Stop; ask the owner to '
                             'check Kubernetes credentials, account access and ERP availability. '
                             'Do not retry automatically or switch students.') from None
+        return with_presentation(result, mode)
 
     annotations = {'readOnlyHint': True, 'destructiveHint': False,
                    'idempotentHint': True, 'openWorldHint': True}
 
     @mcp.tool(annotations=annotations)
     def list_subjects(student: Student) -> dict:
-        """List subjects in the selected child's default school year. Student is required."""
+        """List subjects in the selected child's default school year. Student is required.
+
+        Format the answer as the result's `presentation` field says.
+        """
         return fetch(student, 'list')
 
     @mcp.tool(annotations=annotations)
     def get_report(student: Student, lesson_date: date | None = None,
                    response_format: Literal['json', 'markdown'] = 'json') -> dict | str:
-        """Homework/bag/lesson report for ONE recorded day across all subjects.
+        """Homework/bag/lesson report for ONE recorded day across all subjects,
+        plus the timetable (`schedule`) of that day and the next day with lessons.
+
+        ALWAYS format the answer exactly as the result's `presentation` field says
+        (sections 🏠 / 🎒 / 📝 / 🗓️ Πρόγραμμα / 🔗 Πηγές last, emojis, Greek).
 
         Omit lesson_date for the latest day <= today (Europe/Athens), including
         preparation for tomorrow. Explicit dates use YYYY-MM-DD.
@@ -79,6 +89,7 @@ def create_server(service=None, token=None):
 
         Omit lesson_date for that subject's latest recorded day <= today.
         Ambiguous names return choices, never guessed IDs. No exports.
+        Format the answer as the result's `presentation` field says.
         """
         return fetch(student, 'subject', lesson_date, subject)
 
@@ -90,6 +101,7 @@ def create_server(service=None, token=None):
         Returns schedule_date (default today, Europe/Athens) and the next later day
         with lessons; week=true returns the whole week instead. It does not show
         holidays, trips or substitutions. End times are estimates (start + 45').
+        Format the answer as the result's `presentation` field says.
         """
         return fetch(student, 'schedule', schedule_date, week=week)
 
@@ -101,6 +113,7 @@ def create_server(service=None, token=None):
 
         Optional unique subject (Greek accents ignored) and exact date filter.
         Ambiguous subjects return choices. No attachments or read receipts.
+        Format the answer as the result's `presentation` field says.
         """
         return fetch(student, 'announcements', announcement_date, subject, limit=limit)
 
@@ -111,6 +124,7 @@ def create_server(service=None, token=None):
         Omit semester for every open term, or pass a term name such as
         'Α τρίμηνο'. Closed terms are listed but not fetched. Unknown terms
         return an error with the valid names. No teachers or classmates.
+        Format the answer as the result's `presentation` field says.
         """
         return fetch(student, 'grades', semester=semester)
 
