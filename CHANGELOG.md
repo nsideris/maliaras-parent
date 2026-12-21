@@ -14,11 +14,21 @@
   αυτήν, φέρνει όλα τα ανοιχτά τρίμηνα.
 - Νέα tests στο `tests/test_grades.py`.
 - Νέα ενότητα «Term grades» στο SKILL.md και αντίστοιχη τεκμηρίωση στο README.
+- **MCP server: νέα tools** `get_schedule`, `get_announcements` και `get_grades`.
+  Καλύπτουν όσα κάνει και το CLI, εκτός από exports και Viber.
 
 ### Άλλαξαν
 - `client.py`: επιτρέπεται POST και στο `/api/eclass/grades/getGrades`, που είναι
   ερώτημα μόνο για ανάγνωση. Όλα τα υπόλοιπα POST μένουν μπλοκαρισμένα.
 - README: αφαιρέθηκαν οι «βαθμοί» από όσα δεν καλύπτονται.
+- MCP `instructions.md`: ευθυγραμμίστηκαν με το SKILL.md. Η αναφορά έχει ενότητα
+  Πρόγραμμα και emojis, οι Πηγές μπαίνουν πάντα τελευταίες, και προστέθηκαν
+  κανόνες για ανακοινώσεις και βαθμούς.
+- MCP README: τα παιδιά ορίζονται από το `MALIARAS_STUDENTS` (όχι πια σταθερά
+  `anna`/`nikos`). Το Docker image περιέχει πλέον τα `schedule.py`,
+  `announcements.py` και `grades.py`.
+- `schedule.py`, `grades.py`: η λογική μεταφέρθηκε σε συναρτήσεις
+  (`fetch_schedule`, `fetch_grades`), ώστε να τις χρησιμοποιεί και ο MCP server.
 
 ### Ασφάλεια και ιδιωτικότητα
 - Δεν επιστρέφονται ονόματα δασκάλων, συμμαθητών ή τμημάτων.
@@ -27,4 +37,4 @@
 
 ### Γνωστοί περιορισμοί
 - Μόνο η τρέχουσα σχολική χρονιά.
-- Ο MCP server δεν δείχνει ακόμη βαθμούς.
+- Ο MCP server δεν κάνει exports (PDF/Markdown αρχεία) ούτε Viber.

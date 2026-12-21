@@ -21,6 +21,25 @@ class FakeERP:
 
     def login(self):
         self.calls.append('login')
+        return {'studentid': 99}
+
+    def post(self, path, payload):
+        self.calls.append(path)
+        if path == '/api/eclass/calculateSchedule':
+            assert payload == {'yearid': 1, 'studentid': 99}
+            slot = {'id': 10, 'lesson': {'name': 'ΓΛΩΣΣΑ'},
+                    'lesson_schedule_teachers': [{'teacher': {'name': 'secret-teacher'}}]}
+            return {'1': {'1': {'lesson_schedules': [slot]}}, '2': {'1': {'lesson_schedules': []}}}
+        if path == '/api/eclass/grades/getGrades':
+            assert payload['semester'] == 'Α ΤΡΙΜΗΝΟ' and payload['enrollid'] == 5
+            return [{'students': [{'name': 'secret-student'}], 'eclass_grades': [{
+                'grade': 0, 'absences': 2, 'notes': '', 'old_perigrafiki': '',
+                'extragrades': {'e1': 'Συχνά'},
+                'grades_collect': {
+                    'class': {'masterteacher': {'name': 'secret-teacher'}},
+                    'lesson': {'name': 'ΓΛΩΣΣΑ', 'lesson_extragrades': [
+                        {'name': 'e1', 'title': 'Διαβάζει.'}]}}}]}]
+        raise AssertionError(path)
 
     def get(self, path):
         self.calls.append(path)
@@ -29,14 +48,22 @@ class FakeERP:
         if path == '/api/eclass/mylessons/1':
             return [{'id': 10, 'lesson': {'name': 'ΓΛΩΣΣΑ'}},
                     {'id': 20, 'lesson': {'name': 'ΜΑΘΗΜΑΤΙΚΑ'}}]
+        if path == '/api/eclass/grades/getGradesInfo/1':
+            return {'id': 5, 'level': {'id': 3}, 'classes': [{'id': 7}]}
+        if path == '/api/eclass/level_semesters/3':
+            return [{'name': 'Α ΤΡΙΜΗΝΟ', 'available_grades': [{'yearid': 1, 'is_available': True}]},
+                    {'name': 'Β ΤΡΙΜΗΝΟ', 'available_grades': [{'yearid': 1, 'is_available': False}]}]
         if path == '/api/eclass/lesson_schedule/10':
-            return {'lessons': [
+            return {'announcements': [
+                        {'date': '2020-01-03', 'name': 'trip', 'description': 'bring hat',
+                         'teacher': 'secret-teacher'}],
+                    'lessons': [
                 {'date': '2020-01-02', 'name': 'a', 'fornextime': 'page 7', 'private': 'hidden'},
                 {'date': '2020-01-02', 'name': 'b'},
                 {'date': '2020-01-01', 'name': 'old'},
                 {'date': '2999-01-01', 'name': 'future'}]}
         if path == '/api/eclass/lesson_schedule/20':
-            return {'lessons': [{'date': '2020-01-01', 'name': 'math'}]}
+            return {'announcements': [], 'lessons': [{'date': '2020-01-01', 'name': 'math'}]}
         raise AssertionError(path)
 
 
@@ -88,7 +115,9 @@ def test_secret_login_and_isolation(monkeypatch):
 async def test_tools_and_validation(service):
     async with Client(create_server(service, TOKEN)) as client:
         tools = await client.list_tools()
-        assert {tool.name for tool in tools} == {'list_subjects', 'get_report', 'get_subject_lessons'}
+        assert {tool.name for tool in tools} == {
+            'list_subjects', 'get_report', 'get_subject_lessons',
+            'get_schedule', 'get_announcements', 'get_grades'}
         for tool in tools:
             assert 'student' in tool.inputSchema['required']
             assert tool.inputSchema['properties']['student']['enum'] == ['anna', 'nikos']
@@ -98,6 +127,41 @@ async def test_tools_and_validation(service):
         for arguments in ({}, {'student': 'other'}, {'student': 'anna', 'lesson_date': 'not-a-date'}):
             with pytest.raises(ToolError):
                 await client.call_tool('get_report', arguments)
+        assert len(FakeERP.instances) == before
+
+
+def test_schedule_announcements_and_grades(service):
+    monday = service.fetch('anna', 'schedule', date(2020, 1, 6), options={'week': False})
+    assert [d['date'] for d in monday['days']] == ['2020-01-06', '2020-01-13']
+    assert monday['days'][0]['periods'][0]['subject'] == 'ΓΛΩΣΣΑ'
+    week = service.fetch('anna', 'schedule', options={'week': True})
+    assert [d['day_name'] for d in week['days']] == ['Δευτέρα', 'Τρίτη']
+    news = service.fetch('anna', 'announcements', options={'limit': 5})
+    assert [e['name'] for e in news['entries']] == ['trip']
+    assert service.fetch('anna', 'announcements', subject='άγνωστο')['error']
+    assert service.fetch('anna', 'announcements', date(2020, 1, 4))['entries'] == []
+    grades = service.fetch('nikos', 'grades')
+    assert grades['student_name'] == 'Νίκος'
+    assert [t['semester'] for t in grades['terms']] == ['Α ΤΡΙΜΗΝΟ']
+    assert grades['terms'][0]['subjects'][0]['criteria'] == [
+        {'criterion': 'Διαβάζει.', 'value': 'Συχνά'}]
+    closed = service.fetch('anna', 'grades', options={'semester': 'β τρίμηνο'})
+    assert closed['terms'][0]['subjects'] == []
+    assert service.fetch('anna', 'grades', options={'semester': 'Ω'})['error']
+    assert 'secret' not in repr([monday, week, news, grades])
+
+
+async def test_new_tools_over_mcp(service):
+    async with Client(create_server(service, TOKEN)) as client:
+        result = await client.call_tool('get_grades', {'student': 'anna'})
+        assert result.data['terms'][0]['subjects'][0]['absences'] == 2
+        result = await client.call_tool('get_schedule', {'student': 'anna', 'week': True})
+        assert len(result.data['days']) == 2
+        result = await client.call_tool('get_announcements', {'student': 'anna', 'subject': 'γλώσσα'})
+        assert result.data['total_matching'] == 1
+        before = len(FakeERP.instances)
+        with pytest.raises(ToolError):
+            await client.call_tool('get_announcements', {'student': 'anna', 'limit': 0})
         assert len(FakeERP.instances) == before
 
 

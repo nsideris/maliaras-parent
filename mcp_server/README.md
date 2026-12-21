@@ -1,8 +1,10 @@
 # Maliaras Parent MCP
 
-Separate **FastMCP 3** service for one owner and exactly two accounts: `anna`
-and `nikos`. Reuses `../client.py`'s read-only HTTPS transport and
-`../lessons.py`'s subject matching, safe projection and Athens date filtering.
+Separate **FastMCP 3** service for one owner. The children come from
+`MALIARAS_STUDENTS` (e.g. `anna:Άννα,nikos:Νίκος`), as in the CLI; the examples
+below use `anna` and `nikos`. Reuses `../client.py`'s read-only HTTPS transport and
+the CLI helpers' projections: `lessons.py` (subject matching, Athens date
+filtering), `schedule.py`, `announcements.py` and `grades.py`.
 Credentials come from Kubernetes-injected environment variables (the same
 `MALIARAS_<STUDENT>_USERNAME`/`_PASSWORD` names as the CLI's `.env`).
 
@@ -13,13 +15,16 @@ guidance, not an exported report. Only selected lesson text passes through MCP/p
 
 ## Tools
 
-All tools require `student` (`anna` or `nikos`); no account creation/defaults.
+All tools require `student` (a configured key); no account creation/defaults.
 
 | Tool | Other inputs | Result |
 | --- | --- | --- |
 | `list_subjects` | none | Default-year subject names |
 | `get_report` | optional `lesson_date` (`YYYY-MM-DD`), `response_format` (`json` or `markdown`, default `json`) | All subjects on one recorded day, as structured data or Markdown text |
 | `get_subject_lessons` | required `subject`, optional `lesson_date` | One uniquely matched subject on one day |
+| `get_schedule` | optional `schedule_date`, `week` (default `false`) | That day and the next day with lessons, or the whole week; subjects and periods only |
+| `get_announcements` | optional `subject`, `announcement_date`, `limit` (1–50, default 10) | Most recent lesson-tab announcements |
+| `get_grades` | optional `semester` (e.g. `Α τρίμηνο`) | Descriptive term grades for every open term, or the named one |
 
 Without a date, select the latest recorded day **on or before today in
 Europe/Athens** (subject-specific for `get_subject_lessons`). Never merge each
@@ -35,7 +40,9 @@ fetched report, pass its recorded date to avoid silently selecting a newer day:
 Markdown uses the existing escaped, HTML-to-text report renderer in memory. It
 preserves recorded instructions rather than reproducing a prior agent summary.
 No file writer is called and ReportLab is not required. Historical school years,
-attachments, grades, announcements and timetable aggregation are not supported.
+attachments and a school-wide announcement feed are not supported. The timetable
+and grade sheet are read-only queries the ERP sends as POST; `client.py` allows
+POST only for those and login. Teachers, classmates and rooms are never returned.
 
 Server initialization supplies the report/presentation and untrusted-content
 rules from `instructions.md`. Each call uses a fresh account-specific cookie jar

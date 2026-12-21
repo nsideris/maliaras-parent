@@ -2,6 +2,9 @@
 **
 !client.py
 !lessons.py
+!schedule.py
+!announcements.py
+!grades.py
 !report_md.py
 !report_pdf.py
 !report_format.py

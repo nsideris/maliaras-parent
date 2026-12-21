@@ -21,6 +21,10 @@ ORDER = [GENERAL, 'ΓΛΩΣΣΑ', 'ΜΑΘΗΜΑΤΙΚΑ', 'ΑΓΓΛΙΚΑ', 'Ε�
 UNSET = {'', 'Επιλέξτε...'}
 
 
+class UnknownTerm(RuntimeError):
+    """The requested term name does not exist for this class level."""
+
+
 def available_semesters(semesters, year_id):
     """Terms whose grades the school has opened for this school year, in ERP order."""
     if not isinstance(semesters, list):
@@ -96,13 +100,8 @@ def project_grades(data):
     return sorted(subjects, key=lambda s: rank.get(s['subject'], len(ORDER)))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--student', required=True, choices=STUDENTS)
-    parser.add_argument('--semester', help="Term name, e.g. 'Α τρίμηνο' (default: every open term)")
-    args = parser.parse_args()
-    client = Client(args.student)
-    client.login()
+def fetch_grades(client, semester_name=None):
+    """Grades payload for a logged-in client: every open term, or one named term."""
     year = client.get('/api/defaultYear')
     year_id = int(year['id'])
     info = client.get(f'/api/eclass/grades/getGradesInfo/{year_id}')
@@ -114,10 +113,10 @@ def main():
     semesters = available_semesters(
         client.get(f'/api/eclass/level_semesters/{level_id}'), year_id)
     wanted = [s for s in semesters if s['available']]
-    if args.semester:
-        wanted = [s for s in semesters if normalize(s['name']) == normalize(args.semester)]
+    if semester_name:
+        wanted = [s for s in semesters if normalize(s['name']) == normalize(semester_name)]
         if not wanted:
-            raise RuntimeError('Unknown term; choose one of: '
+            raise UnknownTerm('Unknown term; choose one of: '
                                + ', '.join(s['name'] for s in semesters))
     terms = []
     for semester in wanted:
@@ -131,8 +130,7 @@ def main():
             term['subjects'] = project_grades(
                 client.post('/api/eclass/grades/getGrades', params))
         terms.append(term)
-    print(json.dumps({
-        'student': args.student, 'student_name': STUDENTS[args.student]['name'],
+    return {
         'school_year': year['name'], 'mode': 'grades',
         'retrieved_at': datetime.now(ZoneInfo('Europe/Athens')).isoformat(),
         'source': f'{BASE}/eclass/mygrades',
@@ -141,7 +139,18 @@ def main():
                   'recorded on the grade sheet. Teachers and classmates are not returned.',
         'semesters': [{'name': s['name'], 'available': s['available']} for s in semesters],
         'terms': terms,
-    }, ensure_ascii=False, indent=2))
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--student', required=True, choices=STUDENTS)
+    parser.add_argument('--semester', help="Term name, e.g. 'Α τρίμηνο' (default: every open term)")
+    args = parser.parse_args()
+    client = Client(args.student)
+    client.login()
+    print(json.dumps({'student': args.student, 'student_name': STUDENTS[args.student]['name'],
+                      **fetch_grades(client, args.semester)}, ensure_ascii=False, indent=2))
     return 0
 
 
