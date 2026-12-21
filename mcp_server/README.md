@@ -20,7 +20,9 @@ All tools require `student` (a configured key); no account creation/defaults.
 | Tool | Other inputs | Result |
 | --- | --- | --- |
 | `list_subjects` | none | Default-year subject names |
-| `get_report` | optional `lesson_date` (`YYYY-MM-DD`), `response_format` (`json` or `markdown`, default `json`) | All subjects on one recorded day, as structured data or Markdown text |
+| `get_report` | optional `lesson_date` (`YYYY-MM-DD`) | All subjects on one recorded day plus that day's and the next lesson day's timetable |
+| `get_report_markdown` | optional `lesson_date` | The same report as Markdown text (only when Markdown is wanted) |
+| `get_homework_due` | optional `due_date` (default today) | That day's subjects and their homework notes from the two weeks before it, plus any entry whose next date is that day |
 | `get_subject_lessons` | required `subject`, optional `lesson_date` | One uniquely matched subject on one day |
 | `get_schedule` | optional `schedule_date`, `week` (default `false`) | That day and the next day with lessons, or the whole week; subjects and periods only |
 | `get_announcements` | optional `subject`, `announcement_date`, `limit` (1–50, default 10) | Most recent lesson-tab announcements |
@@ -34,7 +36,7 @@ Explicit dates are exact filters, not fallbacks. For Markdown of a previously
 fetched report, pass its recorded date to avoid silently selecting a newer day:
 
 ```json
-{"student": "anna", "lesson_date": "2026-09-21", "response_format": "markdown"}
+{"student": "anna", "lesson_date": "2026-09-21"}
 ```
 
 Markdown uses the existing escaped, HTML-to-text report renderer in memory. It
@@ -46,15 +48,22 @@ POST only for those and login. Teachers, classmates and rooms are never returned
 
 The server also offers the MCP prompt `maliaras-parent` (optional `request`
 argument): the skill as a slash command, with the summary and every tool's
-formatting rules. Bifrost relays prompts to its clients.
+formatting rules. Bifrost relays prompts to its clients. The same text is the body
+for Bifrost's Skills Repository: `cd mcp_server && uv run python presentation.py > skill.md`.
 
 Every JSON tool result carries a `presentation` field with the formatting rules
 for that answer (`presentation.py`: sections, order, emojis, untrusted-content
 rules), because proxies such as Bifrost do not pass server instructions to the
 model. `get_report` also returns `schedule` (source day and next lesson day) for
 its Πρόγραμμα section. `instructions.md` is a short summary kept under 4 KB,
-Bifrost's default instruction limit. Each call uses a fresh account-specific cookie jar
-and one login. Failures are sanitized, with no automatic retry or account fallback.
+Bifrost's default instruction limit. JSON results are compacted: ERP HTML becomes
+plain text, empty entry fields are dropped and subjects without entries are listed
+once in `subjects_without_entries`.
+
+One ERP sweep per child (subjects and lesson pages) and each timetable/grade query
+are cached in memory for 5 minutes, keyed by child, so several tools for one answer
+log in once. Failures are never cached. A cache miss uses a fresh account-specific
+cookie jar and one login. Failures are sanitized, with no automatic retry or account fallback.
 No arbitrary URL, lesson ID, file path or credential tool arguments are accepted.
 
 ## Configuration

@@ -116,8 +116,8 @@ async def test_tools_and_validation(service):
     async with Client(create_server(service, TOKEN)) as client:
         tools = await client.list_tools()
         assert {tool.name for tool in tools} == {
-            'list_subjects', 'get_report', 'get_subject_lessons',
-            'get_schedule', 'get_announcements', 'get_grades'}
+            'list_subjects', 'get_report', 'get_report_markdown', 'get_subject_lessons',
+            'get_schedule', 'get_announcements', 'get_grades', 'get_homework_due'}
         for tool in tools:
             assert 'student' in tool.inputSchema['required']
             assert tool.inputSchema['properties']['student']['enum'] == ['anna', 'nikos']
@@ -125,8 +125,10 @@ async def test_tools_and_validation(service):
         assert result.data['date'] == '2020-01-02'
         assert '🗓️ Πρόγραμμα' in result.data['presentation']
         assert [d['date'] for d in result.data['schedule']['days']] == ['2020-01-02', '2020-01-06']
+        assert result.data['subjects_without_entries'] == ['ΜΑΘΗΜΑΤΙΚΑ']
+        assert [s['subject'] for s in result.data['subjects']] == ['ΓΛΩΣΣΑ']
         for tool in tools:
-            assert 'presentation' in tool.description
+            assert tool.name == 'get_report_markdown' or 'presentation' in tool.description
         before = len(FakeERP.instances)
         for arguments in ({}, {'student': 'other'}, {'student': 'anna', 'lesson_date': 'not-a-date'}):
             with pytest.raises(ToolError):
@@ -190,19 +192,70 @@ async def test_markdown_is_opt_in_and_never_written(service, monkeypatch):
     monkeypatch.setattr(report_md, 'write_report_md', forbidden)
     monkeypatch.setattr(report_pdf, 'write_report_pdf', forbidden)
     async with Client(create_server(service, TOKEN)) as client:
-        result = await client.call_tool('get_report', {
-            'student': 'anna', 'lesson_date': '2020-01-02',
-            'response_format': 'markdown'})
+        result = await client.call_tool('get_report_markdown', {
+            'student': 'anna', 'lesson_date': '2020-01-02'})
         text = result.content[0].text
         assert '# 📋 Αναφορά — Άννα' in text
         assert '2020' in text and 'page 7' in text
         assert 'https://erp.maliaras.gr/eclass/lesson/10' in text
         assert 'hidden' not in text and 'future' not in text
         assert len(FakeERP.instances) == 1
-        with pytest.raises(ToolError):
-            await client.call_tool('get_report', {
-                'student': 'anna', 'response_format': 'pdf'})
-        assert len(FakeERP.instances) == 1
+
+
+def test_cache_reuses_one_sweep_per_child(service):
+    service.fetch('anna', 'report')
+    service.fetch('anna', 'subject', subject='γλώσσα')
+    service.fetch('anna', 'announcements')
+    service.fetch('anna', 'list')
+    assert len(FakeERP.instances) == 1
+    assert FakeERP.instances[0].calls.count('/api/eclass/lesson_schedule/10') == 1
+    service.fetch('nikos', 'report')
+    assert [erp.student for erp in FakeERP.instances] == ['anna', 'nikos']
+    service.clock = lambda: 10 ** 9
+    service.fetch('anna', 'report')
+    assert len(FakeERP.instances) == 3
+
+
+def test_failures_are_not_cached(service):
+    class Flaky(FakeERP):
+        fail = True
+
+        def get(self, path):
+            if Flaky.fail:
+                raise RuntimeError('down')
+            return super().get(path)
+
+    service.client_factory = Flaky
+    with pytest.raises(RuntimeError):
+        service.fetch('anna', 'list')
+    Flaky.fail = False
+    assert service.fetch('anna', 'list')['subjects'] == ['ΓΛΩΣΣΑ', 'ΜΑΘΗΜΑΤΙΚΑ']
+
+
+async def test_homework_due(service):
+    async with Client(create_server(service, TOKEN)) as client:
+        result = (await client.call_tool('get_homework_due', {
+            'student': 'anna', 'due_date': '2020-01-06'})).data
+    assert result['subjects_on_due_date'] == ['ΓΛΩΣΣΑ']
+    assert result['window_start'] == '2019-12-23'
+    assert [(e['subject'], e['fornextime'], e['subject_on_due_date']) for e in result['entries']] \
+        == [('ΓΛΩΣΣΑ', 'page 7', True)]
+    assert '📅 Τι έχει για' in result['presentation']
+    assert 'private' not in repr(result) and 'future' not in repr(result)
+
+
+def test_plain_text_and_compact():
+    from presentation import compact, plain_text
+    assert plain_text('<p><strong>Σελ. 7</strong></p><p>a&amp;b</p>') == '**Σελ. 7**\na&b'
+    out = compact({'entries': [{'name': 'x', 'nextdate': None, 'fornextime': ''}]})
+    assert out['entries'] == [{'name': 'x'}]
+
+
+def test_skill_text_is_complete():
+    from presentation import GUIDES, skill_text
+    text = skill_text()
+    assert all(guide in text for guide in GUIDES.values())
+    assert 'get_homework_due' in text
 
 
 def test_instructions_fit_proxy_limit():
