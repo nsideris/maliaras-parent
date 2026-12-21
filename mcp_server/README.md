@@ -44,8 +44,12 @@ attachments and a school-wide announcement feed are not supported. The timetable
 and grade sheet are read-only queries the ERP sends as POST; `client.py` allows
 POST only for those and login. Teachers, classmates and rooms are never returned.
 
-Server initialization supplies the report/presentation and untrusted-content
-rules from `instructions.md`. Each call uses a fresh account-specific cookie jar
+Every JSON tool result carries a `presentation` field with the formatting rules
+for that answer (`presentation.py`: sections, order, emojis, untrusted-content
+rules), because proxies such as Bifrost do not pass server instructions to the
+model. `get_report` also returns `schedule` (source day and next lesson day) for
+its Πρόγραμμα section. `instructions.md` is a short summary kept under 4 KB,
+Bifrost's default instruction limit. Each call uses a fresh account-specific cookie jar
 and one login. Failures are sanitized, with no automatic retry or account fallback.
 No arbitrary URL, lesson ID, file path or credential tool arguments are accepted.
 

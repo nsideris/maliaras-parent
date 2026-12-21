@@ -123,6 +123,10 @@ async def test_tools_and_validation(service):
             assert tool.inputSchema['properties']['student']['enum'] == ['anna', 'nikos']
         result = await client.call_tool('get_report', {'student': 'anna'})
         assert result.data['date'] == '2020-01-02'
+        assert '🗓️ Πρόγραμμα' in result.data['presentation']
+        assert [d['date'] for d in result.data['schedule']['days']] == ['2020-01-02', '2020-01-06']
+        for tool in tools:
+            assert 'presentation' in tool.description
         before = len(FakeERP.instances)
         for arguments in ({}, {'student': 'other'}, {'student': 'anna', 'lesson_date': 'not-a-date'}):
             with pytest.raises(ToolError):
@@ -155,6 +159,7 @@ async def test_new_tools_over_mcp(service):
     async with Client(create_server(service, TOKEN)) as client:
         result = await client.call_tool('get_grades', {'student': 'anna'})
         assert result.data['terms'][0]['subjects'][0]['absences'] == 2
+        assert '📊 Βαθμοί' in result.data['presentation']
         result = await client.call_tool('get_schedule', {'student': 'anna', 'week': True})
         assert len(result.data['days']) == 2
         result = await client.call_tool('get_announcements', {'student': 'anna', 'subject': 'γλώσσα'})
@@ -188,6 +193,11 @@ async def test_markdown_is_opt_in_and_never_written(service, monkeypatch):
             await client.call_tool('get_report', {
                 'student': 'anna', 'response_format': 'pdf'})
         assert len(FakeERP.instances) == 1
+
+
+def test_instructions_fit_proxy_limit():
+    from pathlib import Path
+    assert len(Path(__file__).parent.parent.joinpath('instructions.md').read_bytes()) <= 4096
 
 
 async def test_sanitized_failure_no_retry():

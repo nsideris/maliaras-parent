@@ -76,5 +76,14 @@ class LessonService:
                             'Attachments are not fetched. No files are exported.')
         subjects = [fetch_lesson(client, item, requested_date) for item in lessons]
         # Latest *recorded day* <= today, including every entry on that day.
-        return {**output, 'mode': mode,
-                **report_subjects(subjects, requested_date, now.date())}
+        result = {**output, 'mode': mode,
+                  **report_subjects(subjects, requested_date, now.date())}
+        if mode == 'report':
+            # The report's Πρόγραμμα section: source day and the next day with lessons.
+            source_day = date.fromisoformat(result['date']) if result.get('date') else now.date()
+            try:
+                schedule = fetch_schedule(client, user, source_day)
+                result['schedule'] = {k: schedule[k] for k in ('source', 'notice', 'days')}
+            except Exception:
+                result['schedule_error'] = 'Timetable unavailable; do not infer which subjects are next.'
+        return result

@@ -12,7 +12,7 @@ RUN uv sync --frozen --no-dev --no-install-project && rm -rf /root/.cache
 # only by the unused PDF writer, so no PDF runtime dependency is installed.
 COPY client.py lessons.py schedule.py announcements.py grades.py \
      report_md.py report_pdf.py report_format.py /app/
-COPY mcp_server/service.py mcp_server/server.py mcp_server/instructions.md ./
+COPY mcp_server/service.py mcp_server/server.py mcp_server/presentation.py mcp_server/instructions.md ./
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 FASTMCP_ENABLE_RICH_TRACEBACKS=false
 USER 10001:10001
 EXPOSE 8000

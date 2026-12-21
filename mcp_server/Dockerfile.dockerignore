@@ -14,4 +14,5 @@
 !mcp_server/uv.lock
 !mcp_server/server.py
 !mcp_server/service.py
+!mcp_server/presentation.py
 !mcp_server/instructions.md
