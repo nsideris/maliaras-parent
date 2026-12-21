@@ -73,6 +73,31 @@ def select_days(week, start):
     return selected
 
 
+def fetch_schedule(client, user, start=None, week=False):
+    """Timetable payload for a logged-in client; `user` is the login response."""
+    if not isinstance(user, dict) or not user.get('studentid'):
+        raise RuntimeError('Login response lacks a student id; cannot select the timetable')
+    year = client.get('/api/defaultYear')
+    days = build_week(client.post('/api/eclass/calculateSchedule', {
+        'yearid': int(year['id']), 'studentid': user['studentid'],
+    }))
+    output = {
+        'school_year': year['name'], 'mode': 'schedule',
+        'retrieved_at': datetime.now(ZoneInfo('Europe/Athens')).isoformat(),
+        'source': f'{BASE}/eclass/schedule',
+        'notice': 'Recurring weekly timetable; it does not show holidays, trips, '
+                  'substitutions or attendance. Start times come from the ERP page '
+                  'configuration; end times are estimated as start + 45 minutes.',
+    }
+    if week:
+        output['days'] = days
+    else:
+        start = start or datetime.now(ZoneInfo('Europe/Athens')).date()
+        output['date'] = start.isoformat()
+        output['days'] = select_days(days, start)
+    return output
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--student', required=True, choices=STUDENTS)
@@ -83,27 +108,8 @@ def main():
     args = parser.parse_args()
     client = Client(args.student)
     user = client.login()
-    if not isinstance(user, dict) or not user.get('studentid'):
-        raise RuntimeError('Login response lacks a student id; cannot select the timetable')
-    year = client.get('/api/defaultYear')
-    week = build_week(client.post('/api/eclass/calculateSchedule', {
-        'yearid': int(year['id']), 'studentid': user['studentid'],
-    }))
-    output = {
-        'student': args.student, 'student_name': STUDENTS[args.student]['name'],
-        'school_year': year['name'], 'mode': 'schedule',
-        'retrieved_at': datetime.now(ZoneInfo('Europe/Athens')).isoformat(),
-        'source': f'{BASE}/eclass/schedule',
-        'notice': 'Recurring weekly timetable; it does not show holidays, trips, '
-                  'substitutions or attendance. Start times come from the ERP page '
-                  'configuration; end times are estimated as start + 45 minutes.',
-    }
-    if args.week:
-        output['days'] = week
-    else:
-        start = args.date or datetime.now(ZoneInfo('Europe/Athens')).date()
-        output['date'] = start.isoformat()
-        output['days'] = select_days(week, start)
+    output = {'student': args.student, 'student_name': STUDENTS[args.student]['name'],
+              **fetch_schedule(client, user, args.date, args.week)}
     print(json.dumps(output, ensure_ascii=False, indent=2))
     return 0
 

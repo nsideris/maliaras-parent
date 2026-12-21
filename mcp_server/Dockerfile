@@ -10,7 +10,8 @@ COPY mcp_server/pyproject.toml mcp_server/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project && rm -rf /root/.cache
 # report_md uses report_pdf's HTML-to-text helper; ReportLab is lazily imported
 # only by the unused PDF writer, so no PDF runtime dependency is installed.
-COPY client.py lessons.py report_md.py report_pdf.py report_format.py /app/
+COPY client.py lessons.py schedule.py announcements.py grades.py \
+     report_md.py report_pdf.py report_format.py /app/
 COPY mcp_server/service.py mcp_server/server.py mcp_server/instructions.md ./
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 FASTMCP_ENABLE_RICH_TRACEBACKS=false
 USER 10001:10001

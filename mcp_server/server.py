@@ -4,11 +4,12 @@ import hashlib
 import hmac
 import os
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AccessToken, TokenVerifier
+from pydantic import Field
 from starlette.responses import PlainTextResponse
 
 from service import LessonService, Student
@@ -36,8 +37,10 @@ def create_server(service=None, token=None):
     mcp = FastMCP('Maliaras Parent', auth=auth, mask_error_details=True,
                   instructions=Path(__file__).with_name('instructions.md').read_text())
 
-    def fetch(student, mode, lesson_date=None, subject=None):
+    def fetch(student, mode, lesson_date=None, subject=None, **options):
         try:
+            if options:
+                return service.fetch(student, mode, lesson_date, subject, options)
             return service.fetch(student, mode, lesson_date, subject)
         except Exception:
             # Do not forward upstream errors or log exception objects containing secrets/data.
@@ -78,6 +81,38 @@ def create_server(service=None, token=None):
         Ambiguous names return choices, never guessed IDs. No exports.
         """
         return fetch(student, 'subject', lesson_date, subject)
+
+    @mcp.tool(annotations=annotations)
+    def get_schedule(student: Student, schedule_date: date | None = None,
+                     week: bool = False) -> dict:
+        """Recurring weekly timetable: subjects per period, no teachers or rooms.
+
+        Returns schedule_date (default today, Europe/Athens) and the next later day
+        with lessons; week=true returns the whole week instead. It does not show
+        holidays, trips or substitutions. End times are estimates (start + 45').
+        """
+        return fetch(student, 'schedule', schedule_date, week=week)
+
+    @mcp.tool(annotations=annotations)
+    def get_announcements(student: Student, subject: str | None = None,
+                          announcement_date: date | None = None,
+                          limit: Annotated[int, Field(ge=1, le=50)] = 10) -> dict:
+        """Most recent announcements from the lesson tabs (not a school-wide feed).
+
+        Optional unique subject (Greek accents ignored) and exact date filter.
+        Ambiguous subjects return choices. No attachments or read receipts.
+        """
+        return fetch(student, 'announcements', announcement_date, subject, limit=limit)
+
+    @mcp.tool(annotations=annotations)
+    def get_grades(student: Student, semester: str | None = None) -> dict:
+        """Term grades (descriptive assessment) for terms the school has opened.
+
+        Omit semester for every open term, or pass a term name such as
+        'Α τρίμηνο'. Closed terms are listed but not fetched. Unknown terms
+        return an error with the valid names. No teachers or classmates.
+        """
+        return fetch(student, 'grades', semester=semester)
 
     @mcp.custom_route('/healthz', methods=['GET'])
     async def healthz(request):
