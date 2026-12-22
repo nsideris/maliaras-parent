@@ -37,6 +37,97 @@ def subject_title(name):
     return known or ' '.join(w if '.' in w else w.capitalize() for w in name.split())
 
 
+# Spoken Greek clock, matching how a parent would read the timetable aloud.
+_MINUTE_WORDS = {
+    5: 'πέντε', 10: 'δέκα', 20: 'είκοσι', 25: 'είκοσι πέντε',
+}
+
+
+def _hour12(hour):
+    return hour % 12 or 12
+
+
+def greek_clock(value):
+    """Turn 'HH:MM' into spoken Greek, e.g. 10:15 -> '10 και τέταρτο'."""
+    hour, minute = (int(part) for part in value.split(':'))
+    spoken_hour = _hour12(hour)
+    if minute == 0:
+        return str(spoken_hour)
+    if minute == 15:
+        return f'{spoken_hour} και τέταρτο'
+    if minute == 30:
+        return f'{spoken_hour} και μισή'
+    if minute == 45:
+        return f'{_hour12(hour + 1)} παρά τέταρτο'
+    if minute > 30:
+        remain = 60 - minute
+        word = _MINUTE_WORDS.get(remain, str(remain))
+        return f'{_hour12(hour + 1)} παρά {word}'
+    word = _MINUTE_WORDS.get(minute, str(minute))
+    return f'{spoken_hour} και {word}'
+
+
+def _same_activity(left, right):
+    return normalize(left.get('subject') or '') == normalize(right.get('subject') or '')
+
+
+def _consecutive_slots(previous, current):
+    """True only for neighbouring period numbers of the same activity.
+
+    A 15-minute break between period 2 (ends 10:00) and period 3 (starts 10:15)
+    still counts as consecutive: they are adjacent hours of the same school day.
+    A skipped period number does not.
+    """
+    try:
+        last = previous.get('last_period', previous.get('period'))
+        return int(current['period']) == int(last) + 1
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def merge_consecutive_periods(periods):
+    """Collapse neighbouring slots with the same subject into one time range.
+
+    The merged block keeps the first slot's start and the last slot's end, so
+    breaks that sit inside a double period stay inside the spoken range.
+    """
+    blocks = []
+    for period in periods or []:
+        if (blocks and _same_activity(blocks[-1], period)
+                and _consecutive_slots(blocks[-1], period)):
+            blocks[-1]['end'] = period.get('end')
+            blocks[-1]['period'] = period.get('period')
+            blocks[-1]['last_period'] = period.get('period')
+            continue
+        blocks.append({
+            'period': period.get('period'),
+            'first_period': period.get('period'),
+            'last_period': period.get('period'),
+            'start': period.get('start'),
+            'end': period.get('end'),
+            'subject': period.get('subject'),
+        })
+    return blocks
+
+
+def format_viber_period(block):
+    """One Viber timetable bullet: a single slot or a merged consecutive range."""
+    subject = f'{subject_emoji(block["subject"])} {subject_title(block["subject"])}'
+    start, end = block.get('start'), block.get('end')
+    if start and end:
+        return (f'   • από τις {greek_clock(start)} μέχρι τις {greek_clock(end)} '
+                f'έχουν {subject}')
+    first, last = block.get('first_period'), block.get('last_period')
+    if first and last and first != last:
+        label = f'{first}η–{last}η'
+    elif first:
+        label = f'{first}η'
+    else:
+        label = ''
+    prefix = f'{label} ' if label else ''
+    return f'   • {prefix}{subject}'.rstrip()
+
+
 def render_viber(report, days):
     """`days` is schedule.select_days() output for the report date (may be empty)."""
     day = report.get('date')
@@ -63,12 +154,11 @@ def render_viber(report, days):
         lines.append('🗓️ *Πρόγραμμα*')
         for scheduled in days:
             lines.append(f'_{day_label(scheduled["date"])}_')
-            if not scheduled['periods']:
+            periods = scheduled.get('periods') or []
+            if not periods:
                 lines.append('   • Χωρίς μαθήματα στο εβδομαδιαίο πρόγραμμα')
-            for p in scheduled['periods']:
-                times = f'{p["start"]}–{p["end"]} ' if p.get('start') else ''
-                lines.append(f'   • {p["period"]}η {times}{subject_emoji(p["subject"])} '
-                             f'{subject_title(p["subject"])}')
+            for block in merge_consecutive_periods(periods):
+                lines.append(format_viber_period(block))
     return '\n'.join(lines).rstrip()
 
 

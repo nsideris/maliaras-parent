@@ -122,8 +122,9 @@ Mention missing subject entries briefly, without claiming no homework exists.
 
 ## Viber message (only when the parent asks)
 
-When the parent asks to send/put a report on Viber, send the SAME report you wrote
-in chat, not a raw export. Rewrite it for Viber and pipe it on stdin:
+When the parent asks to send/put a report on Viber, send the same report you wrote
+in chat, not a raw export, with Πρόγραμμα rewritten as merged spoken time ranges
+(below). Rewrite it for Viber and pipe it on stdin:
 
 ```sh
 uv run --no-project "<project-root>/report_viber.py" < /path/in/scratchpad/viber.txt
@@ -134,8 +135,18 @@ output names the paste shortcut, Cmd+V or Ctrl+V); nothing is sent automatically
 (the parent picks the chat, pastes and sends). If `MALIARAS_VIBER_CHAT` is set, the
 helper's output names that chat; remind the parent to paste there. Viber rules:
 - Leave out the child's name: title is «📋 *Αναφορά — <weekday> <date>*».
-- Keep sections 1–4 (Για το σπίτι, Τσάντα, Τι έκαναν, Πρόγραμμα) with the same
+- Keep sections 1–3 (Για το σπίτι, Τσάντα, Τι έκαναν) with the same
   wording and emojis; stop after Πρόγραμμα: no notes, caveats, exports or Πηγές/links.
+- **Πρόγραμμα** on Viber is rewritten for listening: merge consecutive periods
+  that have the same subject into one spoken Greek time range, e.g.
+  «   • από τις 10 και τέταρτο μέχρι τις 12 έχουν 📖 Γλώσσα». Use the first
+  slot's start and the last slot's end. A short break between neighbouring
+  periods (10:00–10:15, 11:45–12:00) still counts as consecutive. Do not merge
+  across a different subject or a skipped period number. A single period uses
+  the same «από τις … μέχρι τις … έχουν …» form. Speak clock times as
+  «8 και μισή», «9 και τέταρτο», «12 παρά τέταρτο», «1 και μισή»; afternoon
+  hours use the 12-hour clock. Keep the day headings, subject emojis and
+  «   • » bullets. Empty days stay «Χωρίς μαθήματα στο εβδομαδιαίο πρόγραμμα».
 - Viber formatting: *bold* headings (single asterisks), _italic_ day names,
   «   • » bullets; no `#`, `**`, tables or code blocks.
 
