@@ -37,36 +37,6 @@ def subject_title(name):
     return known or ' '.join(w if '.' in w else w.capitalize() for w in name.split())
 
 
-# Spoken Greek clock, matching how a parent would read the timetable aloud.
-_MINUTE_WORDS = {
-    5: 'πέντε', 10: 'δέκα', 20: 'είκοσι', 25: 'είκοσι πέντε',
-}
-
-
-def _hour12(hour):
-    return hour % 12 or 12
-
-
-def greek_clock(value):
-    """Turn 'HH:MM' into spoken Greek, e.g. 10:15 -> '10 και τέταρτο'."""
-    hour, minute = (int(part) for part in value.split(':'))
-    spoken_hour = _hour12(hour)
-    if minute == 0:
-        return str(spoken_hour)
-    if minute == 15:
-        return f'{spoken_hour} και τέταρτο'
-    if minute == 30:
-        return f'{spoken_hour} και μισή'
-    if minute == 45:
-        return f'{_hour12(hour + 1)} παρά τέταρτο'
-    if minute > 30:
-        remain = 60 - minute
-        word = _MINUTE_WORDS.get(remain, str(remain))
-        return f'{_hour12(hour + 1)} παρά {word}'
-    word = _MINUTE_WORDS.get(minute, str(minute))
-    return f'{spoken_hour} και {word}'
-
-
 def _same_activity(left, right):
     return normalize(left.get('subject') or '') == normalize(right.get('subject') or '')
 
@@ -89,7 +59,7 @@ def merge_consecutive_periods(periods):
     """Collapse neighbouring slots with the same subject into one time range.
 
     The merged block keeps the first slot's start and the last slot's end, so
-    breaks that sit inside a double period stay inside the spoken range.
+    breaks that sit inside a double period stay inside the printed range.
     """
     blocks = []
     for period in periods or []:
@@ -110,22 +80,23 @@ def merge_consecutive_periods(periods):
     return blocks
 
 
+def _period_label(block):
+    first, last = block.get('first_period'), block.get('last_period')
+    if first and last and first != last:
+        return f'{first}η–{last}η'
+    if first:
+        return f'{first}η'
+    return ''
+
+
 def format_viber_period(block):
     """One Viber timetable bullet: a single slot or a merged consecutive range."""
     subject = f'{subject_emoji(block["subject"])} {subject_title(block["subject"])}'
+    label = _period_label(block)
     start, end = block.get('start'), block.get('end')
-    if start and end:
-        return (f'   • από τις {greek_clock(start)} μέχρι τις {greek_clock(end)} '
-                f'έχουν {subject}')
-    first, last = block.get('first_period'), block.get('last_period')
-    if first and last and first != last:
-        label = f'{first}η–{last}η'
-    elif first:
-        label = f'{first}η'
-    else:
-        label = ''
-    prefix = f'{label} ' if label else ''
-    return f'   • {prefix}{subject}'.rstrip()
+    times = f'{start}–{end}' if start and end else ''
+    parts = [part for part in (label, times, subject) if part]
+    return '   • ' + ' '.join(parts)
 
 
 def render_viber(report, days):

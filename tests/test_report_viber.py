@@ -1,32 +1,10 @@
 import unittest
 
-from report_viber import (format_viber_period, greek_clock, merge_consecutive_periods,
-                          render_viber)
+from report_viber import format_viber_period, merge_consecutive_periods, render_viber
 
 
 def period(number, start, end, subject):
     return {'period': number, 'start': start, 'end': end, 'subject': subject}
-
-
-class GreekClockTests(unittest.TestCase):
-    def test_school_slot_times(self):
-        expected = {
-            '08:30': '8 και μισή',
-            '09:15': '9 και τέταρτο',
-            '10:00': '10',
-            '10:15': '10 και τέταρτο',
-            '11:00': '11',
-            '11:45': '12 παρά τέταρτο',
-            '12:00': '12',
-            '12:45': '1 παρά τέταρτο',
-            '13:30': '1 και μισή',
-            '16:00': '4',
-            '16:50': '5 παρά δέκα',
-            '17:35': '6 παρά είκοσι πέντε',
-        }
-        for value, spoken in expected.items():
-            with self.subTest(value=value):
-                self.assertEqual(greek_clock(value), spoken)
 
 
 class MergePeriodsTests(unittest.TestCase):
@@ -52,6 +30,7 @@ class MergePeriodsTests(unittest.TestCase):
         ])
         self.assertEqual(len(blocks), 1)
         self.assertEqual((blocks[0]['start'], blocks[0]['end']), ('09:15', '11:45'))
+        self.assertEqual((blocks[0]['first_period'], blocks[0]['last_period']), (2, 4))
 
     def test_single_slot_stays_one_block(self):
         blocks = merge_consecutive_periods([period(5, '12:00', '12:45', 'ΜΟΥΣΙΚΗ')])
@@ -96,19 +75,26 @@ class MergePeriodsTests(unittest.TestCase):
 
 
 class FormatPeriodTests(unittest.TestCase):
-    def test_merged_range_uses_spoken_greek(self):
+    def test_merged_range_keeps_period_numbers_and_numeric_times(self):
         text = format_viber_period({
-            'subject': 'ΓΛΩΣΣΑ', 'start': '10:15', 'end': '12:00',
-            'first_period': 3, 'last_period': 4,
+            'subject': 'ΓΛΩΣΣΑ', 'start': '08:30', 'end': '10:00',
+            'first_period': 1, 'last_period': 2,
         })
-        self.assertEqual(text, '   • από τις 10 και τέταρτο μέχρι τις 12 έχουν 📖 Γλώσσα')
+        self.assertEqual(text, '   • 1η–2η 08:30–10:00 📖 Γλώσσα')
 
-    def test_single_slot_uses_the_same_range_form(self):
+    def test_three_merged_periods_show_the_full_period_range(self):
         text = format_viber_period({
-            'subject': 'ΜΑΘΗΜΑΤΙΚΑ', 'start': '08:30', 'end': '09:15',
-            'first_period': 1, 'last_period': 1,
+            'subject': 'ΓΛΩΣΣΑ', 'start': '08:30', 'end': '11:00',
+            'first_period': 1, 'last_period': 3,
         })
-        self.assertEqual(text, '   • από τις 8 και μισή μέχρι τις 9 και τέταρτο έχουν 🔢 Μαθηματικά')
+        self.assertEqual(text, '   • 1η–3η 08:30–11:00 📖 Γλώσσα')
+
+    def test_single_slot_keeps_its_period_number(self):
+        text = format_viber_period({
+            'subject': 'ΑΓΓΛΙΚΑ', 'start': '12:00', 'end': '12:45',
+            'first_period': 5, 'last_period': 5,
+        })
+        self.assertEqual(text, '   • 5η 12:00–12:45 🇬🇧 Αγγλικά')
 
     def test_missing_times_fall_back_to_period_labels(self):
         text = format_viber_period({
@@ -153,13 +139,12 @@ class ViberTests(unittest.TestCase):
     def test_timetable_merges_consecutive_identical_slots(self):
         text = render_viber(self.report(), self.days())
         self.assertIn('_Τρίτη 10/11_', text)
-        self.assertIn('   • από τις 8 και μισή μέχρι τις 9 και τέταρτο έχουν 📖 Γλώσσα', text)
+        self.assertIn('   • 1η 08:30–09:15 📖 Γλώσσα', text)
         self.assertIn('_Τετάρτη 11/11_', text)
-        self.assertIn('   • από τις 8 και μισή μέχρι τις 10 έχουν 📖 Γλώσσα', text)
-        self.assertIn('   • από τις 10 και τέταρτο μέχρι τις 11 έχουν 🔢 Μαθηματικά', text)
-        self.assertNotIn('1η 08:30', text)
+        self.assertIn('   • 1η–2η 08:30–10:00 📖 Γλώσσα', text)
+        self.assertIn('   • 3η 10:15–11:00 🔢 Μαθηματικά', text)
         self.assertNotIn('2η 09:15', text)
-        self.assertTrue(text.endswith('έχουν 🔢 Μαθηματικά'))
+        self.assertTrue(text.endswith('3η 10:15–11:00 🔢 Μαθηματικά'))
         # Two homework/lesson headings plus two merged Γλώσσα bullets.
         self.assertEqual(text.count('📖 Γλώσσα'), 4)
 
@@ -180,11 +165,11 @@ class ViberTests(unittest.TestCase):
             period(7, '13:30', '14:15', 'ΜΟΥΣΙΚΗ'),
         ]}]
         text = render_viber(self.report(), days)
-        self.assertIn('από τις 8 και μισή μέχρι τις 9 και τέταρτο έχουν 📖 Γλώσσα', text)
-        self.assertIn('από τις 9 και τέταρτο μέχρι τις 10 έχουν 🔢 Μαθηματικά', text)
-        self.assertIn('από τις 10 και τέταρτο μέχρι τις 12 παρά τέταρτο έχουν 📖 Γλώσσα', text)
-        self.assertIn('από τις 1 και μισή μέχρι τις 2 και τέταρτο έχουν 🎵 Μουσική', text)
-        self.assertEqual(text.count('έχουν 📖 Γλώσσα'), 2)
+        self.assertIn('   • 1η 08:30–09:15 📖 Γλώσσα', text)
+        self.assertIn('   • 2η 09:15–10:00 🔢 Μαθηματικά', text)
+        self.assertIn('   • 3η–4η 10:15–11:45 📖 Γλώσσα', text)
+        self.assertIn('   • 7η 13:30–14:15 🎵 Μουσική', text)
+        self.assertEqual(text.count('📖 Γλώσσα'), 4)  # 2 headings + 2 timetable bullets
 
 
 class ClipboardTests(unittest.TestCase):
